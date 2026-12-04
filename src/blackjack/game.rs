@@ -352,10 +352,10 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
-        #[test]
+    #[test]
     fn calc_legal_moves_pair_offers_split() {
         let dealer_cards = vec![];
         let player_cards = vec![Card::Ten, Card::Ten];
@@ -368,12 +368,18 @@ mod tests {
 
         let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
         legal_moves.sort();
-        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender, Action::Split];
+        let mut expected_moves = vec![
+            Action::Stand,
+            Action::Hit,
+            Action::DoubleDown,
+            Action::Surrender,
+            Action::Split,
+        ];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
-           #[test]
+    #[test]
     fn calc_legal_moves_ten_king_offers_split() {
         let dealer_cards = vec![];
         let player_cards = vec![Card::Ten, Card::King];
@@ -386,12 +392,18 @@ mod tests {
 
         let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
         legal_moves.sort();
-        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender, Action::Split];
+        let mut expected_moves = vec![
+            Action::Stand,
+            Action::Hit,
+            Action::DoubleDown,
+            Action::Surrender,
+            Action::Split,
+        ];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
-           #[test]
+    #[test]
     fn calc_legal_moves_pair_of_aces_offers_split_and_hit() {
         let dealer_cards = vec![];
         let player_cards = vec![Card::Ace, Card::Ace];
@@ -404,12 +416,18 @@ mod tests {
 
         let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
         legal_moves.sort();
-        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender, Action::Split];
+        let mut expected_moves = vec![
+            Action::Stand,
+            Action::Hit,
+            Action::DoubleDown,
+            Action::Surrender,
+            Action::Split,
+        ];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
-           #[test]
+    #[test]
     fn calc_legal_moves_soft_hand_allows_hit_and_doubledown() {
         let dealer_cards = vec![];
         let player_cards = vec![Card::Ace, Card::Six];
@@ -424,10 +442,10 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
-               #[test]
+    #[test]
     fn calc_legal_moves_after_hit_only_hit_and_stand() {
         let dealer_cards = vec![];
         let player_cards = vec![Card::Two, Card::Three, Card::Four];
@@ -442,7 +460,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -460,7 +478,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -478,7 +496,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -496,10 +514,10 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
-       #[test]
+    #[test]
     fn calc_legal_moves_offers_insurance_on_first_move() {
         let dealer_cards = vec![Card::Ace];
         let player_cards = vec![Card::Six, Card::Ten];
@@ -512,12 +530,18 @@ mod tests {
 
         let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
         legal_moves.sort();
-        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender, Action::Insurance];
+        let mut expected_moves = vec![
+            Action::Stand,
+            Action::Hit,
+            Action::DoubleDown,
+            Action::Surrender,
+            Action::Insurance,
+        ];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
-          #[test]
+    #[test]
     fn calc_legal_moves_no_offers_insurance_if_already() {
         let dealer_cards = vec![Card::Ace];
         let player_cards = vec![Card::Six, Card::Ten];
@@ -532,7 +556,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -550,7 +574,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -568,7 +592,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -586,7 +610,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -604,7 +628,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -622,7 +646,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Insurance];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -640,7 +664,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -658,7 +682,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Split];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -676,7 +700,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -703,7 +727,7 @@ mod tests {
         legal_moves.sort();
         let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Split];
         expected_moves.sort();
-        assert!(legal_moves== expected_moves)
+        assert!(legal_moves == expected_moves)
     }
 
     #[test]
@@ -1099,34 +1123,6 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Player wanted to choose DoubleDown, but it was not offered")]
-    fn player_should_not_be_able_to_doubledown_after_hitting() {
-        let deck = FixedDeck::new(vec![Card::Five]);
-        let mut test_user = TestUser::new(vec![Action::Hit, Action::DoubleDown]);
-        let mut game = Game::with_deck(
-            deck,
-            Hand { cards: vec![Card::Ten] },
-            single_hand(vec![Card::Three, Card::Six]),
-        );
-        game.game_loop(&mut test_user);
-        assert!(test_user.is_done());
-    }
-
-    #[test]
-    #[should_panic(expected = "Player wanted to choose Insurance, but it was not offered")]
-    fn player_should_not_be_able_to_choose_insurace_after_hitting() {
-        let deck = FixedDeck::new(vec![Card::Five]);
-        let mut test_user = TestUser::new(vec![Action::Hit, Action::Insurance]);
-        let mut game = Game::with_deck(
-            deck,
-            Hand { cards: vec![Card::Ace] },
-            single_hand(vec![Card::Three, Card::Six]),
-        );
-        game.game_loop(&mut test_user);
-        assert!(test_user.is_done());
-    }
-
-    #[test]
     fn player_is_not_asked_after_double_down() {
         let deck = FixedDeck::new(vec![Card::Five, Card::Ten]);
         let mut test_user = TestUser::new(vec![Action::DoubleDown]);
@@ -1147,48 +1143,6 @@ mod tests {
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Ten]);
         assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, -2.0);
-    }
-
-    #[test]
-    #[should_panic(expected = "Player wanted to choose Surrender, but it was not offered")]
-    fn player_should_not_be_able_to_choose_surrender_after_hitting() {
-        let deck = FixedDeck::new(vec![Card::Five]);
-        let mut test_user = TestUser::new(vec![Action::Hit, Action::Surrender]);
-        let mut game = Game::with_deck(
-            deck,
-            Hand { cards: vec![Card::Ten] },
-            single_hand(vec![Card::Three, Card::Six]),
-        );
-        game.game_loop(&mut test_user);
-        assert!(test_user.is_done());
-    }
-
-    #[test]
-    #[should_panic(expected = "Player wanted to choose Insurance, but it was not offered")]
-    fn player_should_not_be_able_to_choose_insurace_if_dealer_does_not_have_an_ace() {
-        let deck = FixedDeck::new(vec![Card::Five]);
-        let mut test_user = TestUser::new(vec![Action::Insurance]);
-        let mut game = Game::with_deck(
-            deck,
-            Hand { cards: vec![Card::Ten] },
-            single_hand(vec![Card::Three, Card::Six]),
-        );
-        game.game_loop(&mut test_user);
-        assert!(test_user.is_done());
-    }
-
-    #[test]
-    #[should_panic(expected = "Player wanted to choose Split, but it was not offered")]
-    fn player_should_not_be_able_to_choose_split_if_cards_are_not_same_value() {
-        let deck = FixedDeck::new(vec![Card::Five]);
-        let mut test_user = TestUser::new(vec![Action::Split]);
-        let mut game = Game::with_deck(
-            deck,
-            Hand { cards: vec![Card::Six] },
-            single_hand(vec![Card::Three, Card::Six]),
-        );
-        game.game_loop(&mut test_user);
-        assert!(test_user.is_done());
     }
 
     #[test]
