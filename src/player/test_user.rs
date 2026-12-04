@@ -1,6 +1,6 @@
 use crate::{
-    blackjack::{Action, game::Game},
-    player::Player,
+    blackjack::Action,
+    player::{Player, PlayerView},
 };
 
 #[derive(Default)]
@@ -20,10 +20,10 @@ impl TestUser {
 }
 
 impl Player for TestUser {
-    fn ask_user(&mut self, _game: &Game, legal_moves: &[Action]) -> Action {
+    fn ask_user(&mut self, view: &PlayerView) -> Action {
         let result = self.actions_to_do.pop().expect("TestUser: No actions left");
 
-        if !legal_moves.contains(&result) {
+        if !view.legal_moves.contains(&result) {
             panic!("Player wanted to choose {:?}, but it was not offered", result)
         }
 

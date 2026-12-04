@@ -1,12 +1,12 @@
 use crate::{
-    blackjack::{Action, game::Game},
-    player::Player,
+    blackjack::Action,
+    player::{Player, PlayerView},
 };
 
 pub struct Ai;
 
 impl Player for Ai {
-    fn ask_user(&mut self, game: &Game, legal_moves: &[Action]) -> Action {
+    fn ask_user(&mut self, _view: &PlayerView) -> Action {
         todo!()
     }
 }

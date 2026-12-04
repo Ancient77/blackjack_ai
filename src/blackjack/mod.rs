@@ -1,8 +1,8 @@
-mod card;
+pub mod card;
 mod card_source;
 pub mod game;
 mod game_config;
-mod hand;
+pub mod hand;
 
 // Even money not implemented
 // Aces can be 11 or 1 in the same Hand

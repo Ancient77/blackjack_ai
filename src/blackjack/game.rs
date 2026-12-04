@@ -1,5 +1,3 @@
-use std::{cell::RefCell, rc::Rc};
-
 use crate::{
     blackjack::{
         Action,
@@ -8,7 +6,7 @@ use crate::{
         game_config::{GameConfig, Soft17Rule},
         hand::{Hand, PlayerHand},
     },
-    player::Player,
+    player::{Player, PlayerView},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +73,12 @@ impl Game {
     }
 }
 
+impl Default for Game {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Game {
     pub fn game_loop(&mut self, player: &mut impl Player) -> f32 {
         self.player_loop(player);
@@ -118,9 +122,15 @@ impl Game {
                 return;
             }
 
-            let action = player.ask_user(self, &legal_moves);
-            let player_hand = &mut self.player_hands[i];
+            let view = PlayerView {
+                current_hand: &self.player_hands[i],
+                dealer_hand: &self.dealer_hand,
+                legal_moves,
+            };
 
+            let action = player.ask_user(&view);
+
+            let player_hand = &mut self.player_hands[i];
             match action {
                 Action::Hit => {
                     player_hand.hand.cards.push(self.card_source.draw());

@@ -1,6 +1,6 @@
 use crate::{
-    blackjack::{Action, game::Game},
-    player::Player,
+    blackjack::Action,
+    player::{Player, PlayerView},
 };
 use rand::seq::IteratorRandom;
 
@@ -8,10 +8,10 @@ use rand::seq::IteratorRandom;
 pub struct RandomUser {}
 
 impl Player for RandomUser {
-    fn ask_user(&mut self, _game: &Game, legal_moves: &[Action]) -> Action {
-        *legal_moves
+    fn ask_user(&mut self, view: &PlayerView) -> Action {
+        *view
+            .legal_moves
             .iter()
-            .filter(|x| **x != Action::Insurance) //TODO: remove once Insurance is implemented
             .choose(&mut rand::rng())
             .unwrap()
     }
