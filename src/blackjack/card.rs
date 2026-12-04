@@ -21,6 +21,11 @@ pub enum Card {
 }
 
 impl Card {
+pub const ALL: [Card; 13] = [
+        Card::Two, Card::Three, Card::Four, Card::Five, Card::Six, Card::Seven,
+        Card::Eight, Card::Nine, Card::Ten, Card::Jack, Card::Queen, Card::King, Card::Ace,
+    ];
+
     pub fn card_to_score_ace_as_var(&self, ace_as: i32) -> i32 {
         match self {
             Card::Two => 2,
@@ -43,22 +48,6 @@ impl Card {
 
 impl Distribution<Card> for StandardUniform {
     fn sample<R: rand::Rng + ?Sized>(&self, rng: &mut R) -> Card {
-        let random_number: u32 = rng.random_range(0..std::mem::variant_count::<Card>() as u32);
-        match random_number {
-            0 => Card::Ace,
-            1 => Card::Two,
-            2 => Card::Three,
-            3 => Card::Four,
-            4 => Card::Five,
-            5 => Card::Six,
-            6 => Card::Seven,
-            7 => Card::Eight,
-            8 => Card::Nine,
-            9 => Card::Ten,
-            10 => Card::Jack,
-            11 => Card::Queen,
-            12 => Card::King,
-            _ => panic!("random_number can't be converted to Card"),
-        }
+        Card::ALL[rng.random_range(0..Card::ALL.len())]
     }
 }
