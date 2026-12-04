@@ -4,7 +4,8 @@ use std::hint::black_box;
 
 fn criterion_benchmark(c: &mut Criterion) {
     c.bench_function("blackjack", |b| {
-        b.iter(|| black_box(Game::new(RandomUser {}).game_loop()))
+        let mut player = RandomUser {};
+        b.iter(|| black_box(Game::new().game_loop(&mut player)))
     });
 }
 

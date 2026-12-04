@@ -8,7 +8,7 @@ impl Default for GameConfig {
     fn default() -> Self {
         Self {
             action_on_17: Soft17Rule::Stand,
-            peeking: HoleCardRule::Peek,
+            peeking: HoleCardRule::NoPeek,
         }
     }
 }
@@ -24,7 +24,7 @@ pub enum Soft17Rule {
 #[derive(Clone, Copy)]
 pub enum HoleCardRule {
     //If dealer gets Ace or 10, they reveal other card early
-    Peek,
+    Peek, //TODO: not implemented
     //dealer doesn't peek second card
     NoPeek,
 }
