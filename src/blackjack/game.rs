@@ -6,43 +6,41 @@ use crate::{
         card::Card,
         card_source::{CardSource, RandomDeck},
         game_config::{GameConfig, Soft17Rule},
-        hand::Hand,
+        hand::{Hand, PlayerHand},
     },
     player::Player,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum GameResult {
+enum HandResult {
     Bust,
     DealerBust,
     Win,
     DealerWin,
     Tie,
-    Surrender,
-    Split,
     BlackjackWin,
+    Surrender,
 }
 
-impl GameResult {
+impl HandResult {
     pub fn score(&self) -> f32 {
         match self {
-            GameResult::Bust | GameResult::DealerWin => -1.0,
-            GameResult::Tie => 0.0,
-            GameResult::Surrender => -0.5,
-            GameResult::Win | GameResult::DealerBust => 1.0,
-            GameResult::Split => unreachable!("split is resolved in play()"),
-            GameResult::BlackjackWin => 1.5,
+            HandResult::Bust | HandResult::DealerWin => -1.0,
+            HandResult::Tie => 0.0,
+            HandResult::Surrender => -0.5,
+            HandResult::Win | HandResult::DealerBust => 1.0,
+            HandResult::BlackjackWin => 1.5,
         }
     }
 }
 
 pub struct Game {
+    //TODO I don't like the card source or player ref. Maybe move to Generics?
+    // Also then we can use Testuser.isDone() after every test
     card_source: Rc<RefCell<dyn CardSource>>,
     player: Rc<RefCell<dyn Player>>,
     pub dealer_hand: Hand,
-    pub player_hand: Hand,
-    result: Option<GameResult>,
-    double_down: bool,
+    pub player_hands: Vec<PlayerHand>,
     insurance: bool,
     config: GameConfig,
 }
@@ -54,11 +52,14 @@ impl Game {
             dealer_hand: Hand {
                 cards: vec![deck.draw()],
             },
-            player_hand: Hand {
-                cards: vec![deck.draw(), deck.draw()],
-            },
-            result: None,
-            double_down: false,
+            player_hands: vec![PlayerHand {
+                hand: Hand {
+                    cards: vec![deck.draw(), deck.draw()],
+                },
+                doubled: false,
+                from_split: false,
+                surrendered: false,
+            }],
             insurance: false,
             config: GameConfig::default(),
             card_source: Rc::new(RefCell::new(deck)),
@@ -71,13 +72,11 @@ impl Game {
         deck: impl CardSource + 'static,
         user: impl Player + 'static,
         dealer_hand: Hand,
-        player_hand: Hand,
+        player_hands: Vec<PlayerHand>,
     ) -> Self {
         Self {
             dealer_hand,
-            player_hand,
-            result: None,
-            double_down: false,
+            player_hands,
             insurance: false,
             config: GameConfig::default(),
             card_source: Rc::new(RefCell::new(deck)),
@@ -87,104 +86,119 @@ impl Game {
 }
 
 impl Game {
-    pub fn from_split(game: &Game, card: &Card) -> Self {
-        Self {
-            dealer_hand: game.dealer_hand.clone(),
-            player_hand: Hand {
-                cards: vec![*card, game.card_source.borrow_mut().draw()],
-            },
-            result: None,
-            double_down: false,
-            insurance: false,
-            config: game.config,
-            card_source: game.card_source.clone(),
-            player: game.player.clone(),
-        }
-    }
-
     pub fn game_loop(&mut self) -> f32 {
         self.player_loop();
 
-        if let Some(GameResult::Split) = &self.result {
-            let cards = self.player_hand.cards.clone();
-            let score_a = Game::from_split(self, &cards[0]).game_loop();
-            let score_b = Game::from_split(self, &cards[1]).game_loop();
-            return score_a + score_b;
+        if !self.player_hands.iter().any(|h| h.surrendered) && !self.player_hands.iter().all(|h| h.hand.is_bust()) {
+            self.dealer_loop();
         }
-
-        self.dealer_loop();
 
         self.calculate_outcome()
     }
 
     fn player_loop(&mut self) {
-        let mut legal_moves = vec![Action::Hit, Action::Stand, Action::DoubleDown, Action::Surrender];
+        let mut i = 0;
+        while i < self.player_hands.len() {
+            self.play_hand(i);
 
-        if self.dealer_hand.cards.contains(&Card::Ace) {
-            legal_moves.push(Action::Insurance);
-        }
+            //Short circuit on surrender
+            if self.player_hands[i].surrendered {
+                return;
+            }
 
-        if self.player_hand.is_natural_blackjack() {
-            legal_moves.retain(|&x| x != Action::Hit && x != Action::DoubleDown && x != Action::Surrender);
+            i += 1;
         }
+    }
 
-        if self.player_hand.cards[0].card_to_score_ace_as_var(11)
-            == self.player_hand.cards[1].card_to_score_ace_as_var(11)
-        {
-            legal_moves.push(Action::Split);
-        }
-
-        if legal_moves.len() == 1 {
-            return;
-        }
+    fn play_hand(&mut self, i: usize) {
+        let mut next_split_hand = None;
 
         loop {
-            match self.player.borrow_mut().ask_user(self, &legal_moves) {
+            if let Some(hand) = next_split_hand {
+                self.player_hands.push(hand);
+                next_split_hand = None;
+            }
+
+            let legal_moves = self.calc_legal_moves(i);
+
+            if legal_moves == [Action::Stand] {
+                return;
+            }
+
+            let action = self.player.borrow_mut().ask_user(self, &legal_moves);
+            let player_hand = &mut self.player_hands[i];
+
+            match action {
                 Action::Hit => {
-                    self.player_hand.cards.push(self.card_source.borrow_mut().draw());
-                    legal_moves.retain(|&x| x != Action::DoubleDown && x != Action::Surrender);
+                    player_hand.hand.cards.push(self.card_source.borrow_mut().draw());
                 }
                 Action::Stand => return,
                 Action::DoubleDown => {
-                    self.double_down = true;
-                    self.player_hand.cards.push(self.card_source.borrow_mut().draw());
+                    player_hand.doubled = true;
+                    player_hand.hand.cards.push(self.card_source.borrow_mut().draw());
                     return;
                 }
                 Action::Split => {
-                    self.result = Some(GameResult::Split);
-                    return;
+                    let moved_card = player_hand.hand.cards.pop().unwrap();
+                    player_hand.from_split = true;
+                    player_hand.hand.cards.push(self.card_source.borrow_mut().draw());
+                    next_split_hand = Some(PlayerHand {
+                        hand: Hand {
+                            cards: vec![moved_card, self.card_source.borrow_mut().draw()],
+                        },
+                        doubled: player_hand.doubled,
+                        from_split: true,
+                        surrendered: false,
+                    });
                 }
                 Action::Surrender => {
-                    self.result = Some(GameResult::Surrender);
+                    player_hand.surrendered = true;
                     return;
                 }
                 Action::Insurance => {
                     self.insurance = true;
                     self.dealer_hand.cards.push(self.card_source.borrow_mut().draw());
-                    if self.dealer_hand.is_natural_blackjack() {
+                    if self.dealer_hand.is_blackjack() {
                         return;
                     }
                 }
             }
-
-            // Remove Insurance, Split Option
-            legal_moves.retain(|&x| x != Action::Insurance && x != Action::Split);
-
-            if self.player_hand.calc_points_best_possible() == 21 {
-                return;
-            }
-
-            if self.player_hand.calc_points_ace_as_one() > 21 {
-                return;
-            }
         }
     }
 
-    fn dealer_loop(&mut self) {
-        if self.result.is_some() {
-            return;
+    fn calc_legal_moves(&self, i: usize) -> Vec<Action> {
+        let player_hand = &self.player_hands[i];
+        let is_first_decision = player_hand.hand.cards.len() == 2;
+        let mut legal_moves = vec![Action::Stand];
+
+        if is_first_decision
+            && !player_hand.from_split
+            && self.dealer_hand.cards.len() == 1
+            && *self.dealer_hand.cards.first().unwrap() == Card::Ace
+        {
+            //dealer has only one card, insurance allowed
+            legal_moves.push(Action::Insurance);
         }
 
+        if player_hand.hand.calc_points_best_possible() < 21 {
+            legal_moves.push(Action::Hit);
+            if is_first_decision {
+                legal_moves.push(Action::DoubleDown);
+                if !player_hand.from_split {
+                    legal_moves.push(Action::Surrender);
+                }
+                if player_hand.hand.cards[0].card_to_score_ace_as_var(11)
+                    == player_hand.hand.cards[1].card_to_score_ace_as_var(11)
+                {
+                    legal_moves.push(Action::Split);
+                }
+            }
+        }
+
+        legal_moves
+    }
+
+    fn dealer_loop(&mut self) {
         //Hit until 17
         while (self.dealer_hand.calc_points_best_possible() < 17)
             || (self.config.action_on_17 == Soft17Rule::Hit && self.dealer_hand.is_soft_17())
@@ -193,58 +207,62 @@ impl Game {
         }
     }
 
-    fn calculate_result(&mut self) -> GameResult {
-        if self.result.is_some() {
-            panic!("calculate_outcome started, result should be none.")
+    fn calculate_outcome(&mut self) -> f32 {
+        let mut i = 0;
+        let mut running_total = 0.;
+
+        while i < self.player_hands.len() {
+            let hand_outcome = self.calculate_result_for_hand(i);
+            running_total += hand_outcome.score() * if self.player_hands[i].doubled { 2.0 } else { 1.0 };
+            i += 1;
         }
 
-        if self.player_hand.is_natural_blackjack() && !self.dealer_hand.is_natural_blackjack() {
-            return GameResult::BlackjackWin;
+        if self.insurance {
+            if self.dealer_hand.is_blackjack() {
+                running_total += 1.0;
+            } else {
+                running_total += -0.5;
+            }
         }
 
-        if self.player_hand.is_bust() {
-            return GameResult::Bust;
+        running_total
+    }
+
+    fn calculate_result_for_hand(&mut self, i: usize) -> HandResult {
+        if self.player_hands.iter().any(|c| c.surrendered) {
+            return HandResult::Surrender;
+        }
+
+        //If you hit blackjack after a split, it's considered a regular 21
+        if (self.player_hands[i].hand.is_blackjack() && !self.player_hands[i].from_split)
+            && !self.dealer_hand.is_blackjack()
+        {
+            return HandResult::BlackjackWin;
+        }
+
+        if self.player_hands[i].hand.is_bust() {
+            return HandResult::Bust;
         }
 
         if self.dealer_hand.is_bust() {
-            return GameResult::DealerBust;
+            return HandResult::DealerBust;
         }
 
-        if self.dealer_hand.calc_points_best_possible() == self.player_hand.calc_points_best_possible() {
-            if !self.player_hand.is_natural_blackjack() && self.dealer_hand.is_natural_blackjack() {
-                return GameResult::DealerWin;
+        if self.dealer_hand.calc_points_best_possible() == self.player_hands[i].hand.calc_points_best_possible() {
+            if (!self.player_hands[i].hand.is_blackjack() || self.player_hands[i].from_split)
+                && self.dealer_hand.is_blackjack()
+            {
+                return HandResult::DealerWin;
             }
 
-            return GameResult::Tie;
+            return HandResult::Tie;
         }
 
-        if self.dealer_hand.calc_points_best_possible() < self.player_hand.calc_points_best_possible() {
-            return GameResult::Win;
+        if self.dealer_hand.calc_points_best_possible() < self.player_hands[i].hand.calc_points_best_possible() {
+            return HandResult::Win;
         }
 
-        GameResult::DealerWin
-    }
-
-    fn calculate_outcome(&mut self) -> f32 {
-        if self.result.is_none() {
-            self.result = Some(self.calculate_result());
-        }
-
-        let mut insurance_result = 0.0;
-        if self.insurance {
-            if self.dealer_hand.is_natural_blackjack() {
-                insurance_result = 1.0;
-            } else {
-                insurance_result = -0.5;
-            }
-        }
-
-        self.result
-            .as_ref()
-            .expect("Why dafaq is game not done at the end?")
-            .score()
-            * if self.double_down { 2.0 } else { 1.0 }
-            + insurance_result
+        HandResult::DealerWin
     }
 }
 
@@ -257,6 +275,15 @@ mod tests {
 
     use super::*;
 
+    fn single_hand(cards: Vec<Card>) -> Vec<PlayerHand> {
+        vec![PlayerHand {
+            hand: Hand { cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        }]
+    }
+
     #[test]
     fn dealer_bust() {
         let deck = FixedDeck::new(vec![Card::Jack]);
@@ -266,25 +293,19 @@ mod tests {
             Hand {
                 cards: vec![Card::King, Card::Two],
             },
-            Hand { cards: vec![] },
+            single_hand(vec![]),
         );
         game.dealer_loop();
         assert!(game.dealer_hand.cards.contains(&Card::Jack));
 
-        let outcome = game.calculate_outcome();
-        assert_eq!(game.result.unwrap(), GameResult::DealerBust);
-        assert_eq!(outcome, 1.0);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerBust);
+        assert_eq!(game.calculate_outcome(), 1.0);
     }
 
     #[test]
     fn dealer_hit_until_17() {
         let deck = FixedDeck::new(vec![Card::King, Card::Three, Card::Two, Card::Nine]);
-        let mut game = Game::with_deck(
-            deck,
-            TestUser::default(),
-            Hand { cards: vec![] },
-            Hand { cards: vec![] },
-        );
+        let mut game = Game::with_deck(deck, TestUser::default(), Hand { cards: vec![] }, single_hand(vec![]));
         game.dealer_loop();
 
         assert_eq!(
@@ -296,12 +317,7 @@ mod tests {
     #[test]
     fn dealer_hit_on_17_when_soft_17() {
         let deck = FixedDeck::new(vec![Card::Six, Card::Ace, Card::Ace]);
-        let mut game = Game::with_deck(
-            deck,
-            TestUser::default(),
-            Hand { cards: vec![] },
-            Hand { cards: vec![] },
-        );
+        let mut game = Game::with_deck(deck, TestUser::default(), Hand { cards: vec![] }, single_hand(vec![]));
         game.config.action_on_17 = Soft17Rule::Hit;
         game.dealer_loop();
 
@@ -311,12 +327,7 @@ mod tests {
     #[test]
     fn dealer_stand_on_17_when_soft_17() {
         let deck = FixedDeck::new(vec![Card::Six, Card::Ace, Card::Ace]);
-        let mut game = Game::with_deck(
-            deck,
-            TestUser::default(),
-            Hand { cards: vec![] },
-            Hand { cards: vec![] },
-        );
+        let mut game = Game::with_deck(deck, TestUser::default(), Hand { cards: vec![] }, single_hand(vec![]));
         game.config.action_on_17 = Soft17Rule::Stand;
         game.dealer_loop();
 
@@ -326,12 +337,7 @@ mod tests {
     #[test]
     fn dealer_stand_on_17_when_no_soft_17() {
         let deck = FixedDeck::new(vec![Card::Five, Card::Two, Card::Ace, Card::Two]);
-        let mut game = Game::with_deck(
-            deck,
-            TestUser::default(),
-            Hand { cards: vec![] },
-            Hand { cards: vec![] },
-        );
+        let mut game = Game::with_deck(deck, TestUser::default(), Hand { cards: vec![] }, single_hand(vec![]));
         game.config.action_on_17 = Soft17Rule::Hit;
         game.dealer_loop();
 
@@ -346,18 +352,16 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![] },
-            Hand {
-                cards: vec![Card::Two, Card::Three],
-            },
+            single_hand(vec![Card::Two, Card::Three]),
         );
         game.player_loop();
 
         assert_eq!(
-            game.player_hand.cards,
+            game.player_hands[0].hand.cards,
             vec![Card::Two, Card::Three, Card::Four, Card::Five, Card::Six, Card::Seven]
         );
         game.calculate_outcome();
-        assert_eq!(game.result.unwrap(), GameResult::Bust);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Bust);
     }
 
     #[test]
@@ -375,19 +379,18 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Six] },
-            Hand {
-                cards: vec![Card::Two, Card::Three],
-            },
+            single_hand(vec![Card::Two, Card::Three]),
         );
 
         let result = game.game_loop();
 
         assert_eq!(
-            game.player_hand.cards,
+            game.player_hands[0].hand.cards,
             vec![Card::Two, Card::Three, Card::Four, Card::Five, Card::Six, Card::Seven]
         );
-        assert_eq!(game.dealer_hand.cards, vec![Card::Six, Card::Ten, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::Bust);
+        // dealer doesn't play once the player has busted
+        assert_eq!(game.dealer_hand.cards, vec![Card::Six]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Bust);
         assert_eq!(result, -1.0)
     }
 
@@ -399,14 +402,12 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![] },
-            Hand {
-                cards: vec![Card::Two, Card::Three],
-            },
+            single_hand(vec![Card::Two, Card::Three]),
         );
         game.player_loop();
 
         assert_eq!(
-            game.player_hand.cards,
+            game.player_hands[0].hand.cards,
             vec![Card::Two, Card::Three, Card::Four, Card::Five, Card::Seven]
         );
     }
@@ -421,15 +422,13 @@ mod tests {
             Hand {
                 cards: vec![Card::Eight],
             },
-            Hand {
-                cards: vec![Card::Jack, Card::Nine],
-            },
+            single_hand(vec![Card::Jack, Card::Nine]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Jack, Card::Nine]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Jack, Card::Nine]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Eight, Card::Queen]);
-        assert_eq!(game.result.unwrap(), GameResult::Win);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
         assert_eq!(result, 1.0)
     }
 
@@ -443,15 +442,13 @@ mod tests {
             Hand {
                 cards: vec![Card::Five],
             },
-            Hand {
-                cards: vec![Card::Five, Card::Five],
-            },
+            single_hand(vec![Card::Five, Card::Five]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Five, Card::Five, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Five, Card::Five, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Five, Card::Seven, Card::Six]);
-        assert_eq!(game.result.unwrap(), GameResult::Win);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
         assert_eq!(result, 1.0)
     }
 
@@ -465,15 +462,16 @@ mod tests {
             Hand {
                 cards: vec![Card::Five],
             },
-            Hand {
-                cards: vec![Card::Five, Card::Five],
-            },
+            single_hand(vec![Card::Five, Card::Five]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Five, Card::Five, Card::Five]);
+        assert_eq!(
+            game.player_hands[0].hand.cards,
+            vec![Card::Five, Card::Five, Card::Five]
+        );
         assert_eq!(game.dealer_hand.cards, vec![Card::Five, Card::Seven, Card::Six]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, -1.0)
     }
 
@@ -487,18 +485,19 @@ mod tests {
             Hand {
                 cards: vec![Card::Five],
             },
-            Hand {
-                cards: vec![Card::Five, Card::Five],
-            },
+            single_hand(vec![Card::Five, Card::Five]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Five, Card::Five, Card::Five]);
+        assert_eq!(
+            game.player_hands[0].hand.cards,
+            vec![Card::Five, Card::Five, Card::Five]
+        );
         assert_eq!(
             game.dealer_hand.cards,
             vec![Card::Five, Card::Seven, Card::Four, Card::Six]
         );
-        assert_eq!(game.result.unwrap(), GameResult::DealerBust);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerBust);
         assert_eq!(result, 1.0)
     }
 
@@ -512,18 +511,16 @@ mod tests {
             Hand {
                 cards: vec![Card::Five],
             },
-            Hand {
-                cards: vec![Card::Ace, Card::Jack],
-            },
+            single_hand(vec![Card::Ace, Card::Jack]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ace, Card::Jack]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ace, Card::Jack]);
         assert_eq!(
             game.dealer_hand.cards,
             vec![Card::Five, Card::Five, Card::Six, Card::Five]
         );
-        assert_eq!(game.result.unwrap(), GameResult::BlackjackWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::BlackjackWin);
         assert_eq!(result, 1.5)
     }
 
@@ -537,15 +534,13 @@ mod tests {
             Hand {
                 cards: vec![Card::Five],
             },
-            Hand {
-                cards: vec![Card::Five, Card::Five],
-            },
+            single_hand(vec![Card::Five, Card::Five]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Five, Card::Five, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Five, Card::Five, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Five, Card::Five, Card::Seven]);
-        assert_eq!(game.result.unwrap(), GameResult::Win);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
         assert_eq!(result, 2.0)
     }
 
@@ -559,15 +554,13 @@ mod tests {
             Hand {
                 cards: vec![Card::Five],
             },
-            Hand {
-                cards: vec![Card::Five, Card::Five],
-            },
+            single_hand(vec![Card::Five, Card::Five]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Five, Card::Five, Card::Ten]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Five, Card::Five, Card::Ten]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Five, Card::Five, Card::Ace]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, -2.0)
     }
 
@@ -581,15 +574,14 @@ mod tests {
             Hand {
                 cards: vec![Card::Five],
             },
-            Hand {
-                cards: vec![Card::Five, Card::Nine],
-            },
+            single_hand(vec![Card::Five, Card::Nine]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Five, Card::Nine, Card::Ten]);
-        assert_eq!(game.dealer_hand.cards, vec![Card::Five, Card::Five, Card::Eight]);
-        assert_eq!(game.result.unwrap(), GameResult::Bust);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Five, Card::Nine, Card::Ten]);
+        // dealer doesn't play once the player has busted
+        assert_eq!(game.dealer_hand.cards, vec![Card::Five]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Bust);
         assert_eq!(result, -2.0)
     }
 
@@ -603,15 +595,13 @@ mod tests {
             Hand {
                 cards: vec![Card::Five],
             },
-            Hand {
-                cards: vec![Card::Five, Card::Five],
-            },
+            single_hand(vec![Card::Five, Card::Five]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Five, Card::Five, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Five, Card::Five, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Five, Card::Five, Card::Ace]);
-        assert_eq!(game.result.unwrap(), GameResult::Tie);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Tie);
         assert_eq!(result, 0.0)
     }
 
@@ -623,14 +613,12 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ten, Card::Five],
-            },
+            single_hand(vec![Card::Ten, Card::Five]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Five, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::Bust);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Five, Card::Ten]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Bust);
         assert_eq!(result, -1.5);
     }
 
@@ -642,14 +630,12 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Six, Card::Five],
-            },
+            single_hand(vec![Card::Six, Card::Five]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Six, Card::Five, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::Win);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Six, Card::Five, Card::Ten]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
         assert_eq!(result, 1.5);
     }
 
@@ -661,15 +647,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ten, Card::Ace],
-            },
+            single_hand(vec![Card::Ten, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ace, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::Tie);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Tie);
         assert_eq!(result, 1.0);
     }
 
@@ -681,14 +665,12 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ten, Card::Six],
-            },
+            single_hand(vec![Card::Ten, Card::Six]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
-        assert_eq!(game.result.unwrap(), GameResult::Win);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
         assert_eq!(result, 1.0);
     }
 
@@ -700,14 +682,12 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ten, Card::Six],
-            },
+            single_hand(vec![Card::Ten, Card::Six]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, -1.0);
     }
 
@@ -719,15 +699,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ten, Card::Six],
-            },
+            single_hand(vec![Card::Ten, Card::Six]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Six]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Six]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ace, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, 0.0);
     }
 
@@ -741,15 +719,13 @@ mod tests {
             Hand {
                 cards: vec![Card::Nine],
             },
-            Hand {
-                cards: vec![Card::Ace, Card::Jack],
-            },
+            single_hand(vec![Card::Ace, Card::Jack]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ace, Card::Jack]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ace, Card::Jack]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Nine, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::BlackjackWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::BlackjackWin);
         assert_eq!(result, 1.5);
     }
 
@@ -761,15 +737,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Ace, Card::Jack],
-            },
+            single_hand(vec![Card::Ace, Card::Jack]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ace, Card::Jack]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ace, Card::Jack]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
-        assert_eq!(game.result.unwrap(), GameResult::BlackjackWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::BlackjackWin);
         assert_eq!(result, 1.5);
     }
 
@@ -781,15 +755,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ten, Card::Six],
-            },
+            single_hand(vec![Card::Ten, Card::Six]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ace, Card::Jack]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, -1.0);
     }
 
@@ -801,15 +773,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ace, Card::Jack],
-            },
+            single_hand(vec![Card::Ace, Card::Jack]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ace, Card::Jack]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ace, Card::Jack]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ace, Card::Jack]);
-        assert_eq!(game.result.unwrap(), GameResult::Tie);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Tie);
         assert_eq!(result, 0.0);
     }
 
@@ -821,15 +791,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Ten, Card::Six],
-            },
+            single_hand(vec![Card::Ten, Card::Six]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Six, Card::Five]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Three, Card::Eight]);
-        assert_eq!(game.result.unwrap(), GameResult::Tie);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Tie);
         assert_eq!(result, 0.0);
     }
 
@@ -842,9 +810,7 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Three, Card::Six],
-            },
+            single_hand(vec![Card::Three, Card::Six]),
         );
         game.game_loop();
     }
@@ -858,9 +824,7 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Three, Card::Six],
-            },
+            single_hand(vec![Card::Three, Card::Six]),
         );
         game.game_loop();
     }
@@ -873,17 +837,18 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Three, Card::Six],
-            },
+            single_hand(vec![Card::Three, Card::Six]),
         );
         let result = game.game_loop();
 
-        assert!(game.double_down);
+        assert!(game.player_hands[0].doubled);
         assert!(!game.insurance);
-        assert_eq!(game.player_hand.cards, vec![Card::Three, Card::Six, Card::Five]);
+        assert_eq!(
+            game.player_hands[0].hand.cards,
+            vec![Card::Three, Card::Six, Card::Five]
+        );
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, -2.0);
     }
 
@@ -896,9 +861,7 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Three, Card::Six],
-            },
+            single_hand(vec![Card::Three, Card::Six]),
         );
         game.game_loop();
     }
@@ -911,17 +874,18 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Three, Card::Six],
-            },
+            single_hand(vec![Card::Three, Card::Six]),
         );
         let result = game.game_loop();
 
-        assert!(game.double_down);
+        assert!(game.player_hands[0].doubled);
         assert!(!game.insurance);
-        assert_eq!(game.player_hand.cards, vec![Card::Three, Card::Six, Card::Five]);
+        assert_eq!(
+            game.player_hands[0].hand.cards,
+            vec![Card::Three, Card::Six, Card::Five]
+        );
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, -2.0);
     }
 
@@ -934,9 +898,7 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Three, Card::Six],
-            },
+            single_hand(vec![Card::Three, Card::Six]),
         );
         game.game_loop();
     }
@@ -950,9 +912,7 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Six] },
-            Hand {
-                cards: vec![Card::Three, Card::Six],
-            },
+            single_hand(vec![Card::Three, Card::Six]),
         );
         game.game_loop();
     }
@@ -965,15 +925,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Nine, Card::Ace],
-            },
+            single_hand(vec![Card::Nine, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Nine, Card::Ace, Card::Nine]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Nine, Card::Ace, Card::Nine]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Three, Card::Five]);
-        assert_eq!(game.result.unwrap(), GameResult::Win);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
         assert_eq!(result, 1.0);
     }
 
@@ -985,15 +943,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Nine, Card::Ace],
-            },
+            single_hand(vec![Card::Nine, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Nine, Card::Ace, Card::Two]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Nine, Card::Ace, Card::Two]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Three, Card::Five]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, -1.0);
     }
 
@@ -1005,15 +961,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Eight, Card::Ace],
-            },
+            single_hand(vec![Card::Eight, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Eight, Card::Ace, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Eight, Card::Ace, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Three, Card::Five]);
-        assert_eq!(game.result.unwrap(), GameResult::Win);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
         assert_eq!(result, 1.0);
     }
 
@@ -1025,15 +979,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Eight, Card::Ace],
-            },
+            single_hand(vec![Card::Eight, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Eight, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Eight, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::Surrender);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Surrender);
         assert_eq!(result, -0.5);
     }
 
@@ -1045,15 +997,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Eight, Card::Ace],
-            },
+            single_hand(vec![Card::Eight, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Eight, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Eight, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::Surrender);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Surrender);
         assert_eq!(result, -0.5);
     }
 
@@ -1065,15 +1015,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ten] },
-            Hand {
-                cards: vec![Card::Ten, Card::Ace],
-            },
+            single_hand(vec![Card::Ten, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Eight]);
-        assert_eq!(game.result.unwrap(), GameResult::BlackjackWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::BlackjackWin);
         assert_eq!(result, 1.5);
     }
 
@@ -1085,15 +1033,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Six, Card::Nine],
-            },
+            single_hand(vec![Card::Six, Card::Nine]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Six, Card::Nine]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Six, Card::Nine]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ace, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
         assert_eq!(result, 0.0);
     }
 
@@ -1105,15 +1051,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Six, Card::Nine],
-            },
+            single_hand(vec![Card::Six, Card::Nine]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Six, Card::Nine]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Six, Card::Nine]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ace, Card::Two]);
-        assert_eq!(game.result.unwrap(), GameResult::Surrender);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Surrender);
         assert_eq!(result, -1.0);
     }
 
@@ -1125,15 +1069,13 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ten, Card::Ace],
-            },
+            single_hand(vec![Card::Ten, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ace, Card::Ten]);
-        assert_eq!(game.result.unwrap(), GameResult::Tie);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Tie);
         assert_eq!(result, 1.0);
     }
 
@@ -1145,16 +1087,111 @@ mod tests {
             deck,
             test_user,
             Hand { cards: vec![Card::Ace] },
-            Hand {
-                cards: vec![Card::Ten, Card::Ace],
-            },
+            single_hand(vec![Card::Ten, Card::Ace]),
         );
         let result = game.game_loop();
 
-        assert_eq!(game.player_hand.cards, vec![Card::Ten, Card::Ace]);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Ace]);
         assert_eq!(game.dealer_hand.cards, vec![Card::Ace, Card::Eight]);
-        assert_eq!(game.result.unwrap(), GameResult::BlackjackWin);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::BlackjackWin);
         assert_eq!(result, 1.0);
+    }
+
+    #[test]
+    fn game_should_double_rewards_on_split() {
+        // Split draws: hand 0 gets Nine, hand 1 gets Eight. Dealer then draws Nine.
+        let deck = FixedDeck::new(vec![Card::Nine, Card::Eight, Card::Nine]);
+        let test_user = TestUser::new(vec![Action::Split, Action::Stand, Action::Stand]);
+        let mut game = Game::with_deck(
+            deck,
+            test_user,
+            Hand {
+                cards: vec![Card::Eight],
+            },
+            single_hand(vec![Card::Ten, Card::Ten]),
+        );
+        let result = game.game_loop();
+
+        assert_eq!(game.player_hands.len(), 2);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Nine]);
+        assert_eq!(game.player_hands[1].hand.cards, vec![Card::Ten, Card::Eight]);
+        assert_eq!(game.dealer_hand.cards, vec![Card::Eight, Card::Nine]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
+        assert_eq!(game.calculate_result_for_hand(1), HandResult::Win);
+        assert_eq!(result, 2.0);
+    }
+
+    #[test]
+    fn game_should_win_one_lose_one_on_split() {
+        // Split draws: hand 0 gets Six, hand 1 gets Nine.
+        // Hand 0 hits Ten and busts, hand 1 stands. Dealer then draws Ten.
+        let deck = FixedDeck::new(vec![Card::Six, Card::Nine, Card::Ten, Card::Ten]);
+        let test_user = TestUser::new(vec![Action::Split, Action::Hit, Action::Stand]);
+        let mut game = Game::with_deck(
+            deck,
+            test_user,
+            Hand {
+                cards: vec![Card::Eight],
+            },
+            single_hand(vec![Card::Ten, Card::Ten]),
+        );
+        let result = game.game_loop();
+
+        assert_eq!(game.player_hands.len(), 2);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Six, Card::Ten]);
+        assert_eq!(game.player_hands[1].hand.cards, vec![Card::Ten, Card::Nine]);
+        // dealer still plays, because hand 1 is still alive
+        assert_eq!(game.dealer_hand.cards, vec![Card::Eight, Card::Ten]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Bust);
+        assert_eq!(game.calculate_result_for_hand(1), HandResult::Win);
+        assert_eq!(result, 0.0);
+    }
+
+    #[test]
+    fn game_should_not_pay_3_to_2_after_split_blackjack() {
+        // Split draws: hand 0 gets Ace (21, not a natural), hand 1 gets Seven. Dealer then draws Eight.
+        let deck = FixedDeck::new(vec![Card::Ace, Card::Seven, Card::Eight]);
+        let test_user = TestUser::new(vec![Action::Split, Action::Stand]);
+        let mut game = Game::with_deck(
+            deck,
+            test_user,
+            Hand {
+                cards: vec![Card::Nine],
+            },
+            single_hand(vec![Card::Ten, Card::Ten]),
+        );
+        let result = game.game_loop();
+
+        assert_eq!(game.player_hands.len(), 2);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Ace]);
+        assert_eq!(game.player_hands[1].hand.cards, vec![Card::Ten, Card::Seven]);
+        assert_eq!(game.dealer_hand.cards, vec![Card::Nine, Card::Eight]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::Win);
+        assert_eq!(game.calculate_result_for_hand(1), HandResult::Tie);
+        assert_eq!(result, 1.0);
+    }
+
+    #[test]
+    fn players_blackjack_should_lose_to_dealers_blackjack_after_split() {
+        // Split draws: hand 0 gets Ace (21, not a natural), hand 1 gets Nine.
+        // Dealer then draws Ace, making a natural blackjack.
+        let deck = FixedDeck::new(vec![Card::Ace, Card::Nine, Card::Ace]);
+        let test_user = TestUser::new(vec![Action::Split, Action::Stand]);
+        let mut game = Game::with_deck(
+            deck,
+            test_user,
+            Hand { cards: vec![Card::Ten] },
+            single_hand(vec![Card::Ten, Card::Ten]),
+        );
+        let result = game.game_loop();
+
+        assert_eq!(game.player_hands.len(), 2);
+        assert_eq!(game.player_hands[0].hand.cards, vec![Card::Ten, Card::Ace]);
+        assert_eq!(game.player_hands[1].hand.cards, vec![Card::Ten, Card::Nine]);
+        assert_eq!(game.dealer_hand.cards, vec![Card::Ten, Card::Ace]);
+        assert_eq!(game.calculate_result_for_hand(0), HandResult::DealerWin);
+        assert_eq!(game.calculate_result_for_hand(1), HandResult::DealerWin);
+        assert_eq!(result, -2.0);
     }
     //TODO: Test Split
 }

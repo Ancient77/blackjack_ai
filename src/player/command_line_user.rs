@@ -8,7 +8,7 @@ pub struct CommandLineUser;
 impl Player for CommandLineUser {
     fn ask_user(&mut self, game: &Game, legal_moves: &[Action]) -> Action {
         println!("Dealer Hand: {:?}", game.dealer_hand);
-        println!("Your Hand: {:?}", game.player_hand);
+        println!("Your Hand: {:?}", game.player_hands);
 
         println!("Legal Actions: {:?}", legal_moves);
 

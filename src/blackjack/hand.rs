@@ -5,8 +5,16 @@ pub struct Hand {
     pub cards: Vec<Card>,
 }
 
+#[derive(Debug)]
+pub struct PlayerHand {
+    pub hand: Hand,
+    pub doubled: bool,
+    pub from_split: bool,
+    pub surrendered: bool,
+}
+
 impl Hand {
-    pub fn is_natural_blackjack(&self) -> bool {
+    pub fn is_blackjack(&self) -> bool {
         self.cards.len() == 2 && self.cards.contains(&Card::Ace) && self.cards.iter().any(|c| c.is_ten_value())
     }
 
