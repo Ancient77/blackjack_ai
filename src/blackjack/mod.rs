@@ -8,7 +8,7 @@ mod hand;
 // Aces can be 11 or 1 in the same Hand
 // Deck is infinite
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Action {
     Hit,
     Stand,

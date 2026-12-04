@@ -331,6 +331,381 @@ mod tests {
         assert_eq!(game.dealer_hand.cards, vec![Card::Five, Card::Two, Card::Ten]);
     }
 
+    fn legal_moves_helper(dealer: Vec<Card>, hands: Vec<PlayerHand>, i: usize, insurance: bool) -> Vec<Action> {
+        let mut game = Game::with_deck(FixedDeck::new(vec![]), Hand { cards: dealer }, hands);
+        game.insurance = insurance;
+        game.calc_legal_moves(i)
+    }
+
+    #[test]
+    fn calc_legal_moves_normal_hand() {
+        let dealer_cards = vec![];
+        let player_cards = vec![Card::Ten, Card::Six];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+        #[test]
+    fn calc_legal_moves_pair_offers_split() {
+        let dealer_cards = vec![];
+        let player_cards = vec![Card::Ten, Card::Ten];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender, Action::Split];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+           #[test]
+    fn calc_legal_moves_ten_king_offers_split() {
+        let dealer_cards = vec![];
+        let player_cards = vec![Card::Ten, Card::King];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender, Action::Split];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+           #[test]
+    fn calc_legal_moves_pair_of_aces_offers_split_and_hit() {
+        let dealer_cards = vec![];
+        let player_cards = vec![Card::Ace, Card::Ace];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender, Action::Split];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+           #[test]
+    fn calc_legal_moves_soft_hand_allows_hit_and_doubledown() {
+        let dealer_cards = vec![];
+        let player_cards = vec![Card::Ace, Card::Six];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+               #[test]
+    fn calc_legal_moves_after_hit_only_hit_and_stand() {
+        let dealer_cards = vec![];
+        let player_cards = vec![Card::Two, Card::Three, Card::Four];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_after_hit_and_pair_no_split() {
+        let dealer_cards = vec![];
+        let player_cards = vec![Card::Two, Card::Two, Card::Seven];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_on_blackjack_only_stand() {
+        let dealer_cards = vec![Card::Ten];
+        let player_cards = vec![Card::Ace, Card::Ten];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_on_21_only_stand() {
+        let dealer_cards = vec![Card::Ten];
+        let player_cards = vec![Card::Six, Card::Ten, Card::Five];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+       #[test]
+    fn calc_legal_moves_offers_insurance_on_first_move() {
+        let dealer_cards = vec![Card::Ace];
+        let player_cards = vec![Card::Six, Card::Ten];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender, Action::Insurance];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+          #[test]
+    fn calc_legal_moves_no_offers_insurance_if_already() {
+        let dealer_cards = vec![Card::Ace];
+        let player_cards = vec![Card::Six, Card::Ten];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, true);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_on_bust_only_stand() {
+        let dealer_cards = vec![Card::Ten];
+        let player_cards = vec![Card::Ten, Card::Six, Card::Nine];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_no_insurance_after_hit() {
+        let dealer_cards = vec![Card::Ace];
+        let player_cards = vec![Card::Two, Card::Three, Card::Four];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_no_insurance_on_split_hand() {
+        let dealer_cards = vec![Card::Ace];
+        let player_cards = vec![Card::Six, Card::Ten];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: true,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_no_insurance_if_dealer_has_no_ace() {
+        let dealer_cards = vec![Card::Ten];
+        let player_cards = vec![Card::Six, Card::Ten];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Surrender];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_blackjack_vs_dealer_ace_offers_insurance() {
+        let dealer_cards = vec![Card::Ace];
+        let player_cards = vec![Card::Ace, Card::Ten];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: false,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Insurance];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_split_hand_no_surrender() {
+        let dealer_cards = vec![Card::Ten];
+        let player_cards = vec![Card::Ten, Card::Six];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: true,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_split_hand_pair_offers_split_again() {
+        let dealer_cards = vec![Card::Ten];
+        let player_cards = vec![Card::Eight, Card::Eight];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: true,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Split];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_split_hand_21_only_stand() {
+        let dealer_cards = vec![Card::Ten];
+        let player_cards = vec![Card::Ace, Card::Ten];
+        let player_hand = PlayerHand {
+            hand: Hand { cards: player_cards },
+            doubled: false,
+            from_split: true,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![player_hand], 0, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
+    #[test]
+    fn calc_legal_moves_uses_hand_at_index() {
+        let dealer_cards = vec![Card::Ten];
+        let first_hand = PlayerHand {
+            hand: Hand {
+                cards: vec![Card::Ten, Card::Six, Card::Five],
+            },
+            doubled: false,
+            from_split: true,
+            surrendered: false,
+        };
+        let second_hand = PlayerHand {
+            hand: Hand {
+                cards: vec![Card::Eight, Card::Eight],
+            },
+            doubled: false,
+            from_split: true,
+            surrendered: false,
+        };
+
+        let mut legal_moves = legal_moves_helper(dealer_cards, vec![first_hand, second_hand], 1, false);
+        legal_moves.sort();
+        let mut expected_moves = vec![Action::Stand, Action::Hit, Action::DoubleDown, Action::Split];
+        expected_moves.sort();
+        assert!(legal_moves== expected_moves)
+    }
+
     #[test]
     fn player_should_bust_over_21() {
         let deck = FixedDeck::new(vec![Card::Four, Card::Five, Card::Six, Card::Seven, Card::Eight]);
