@@ -4,10 +4,6 @@ pub mod game;
 mod game_config;
 pub mod hand;
 
-// Even money not implemented
-// Aces can be 11 or 1 in the same Hand
-// Deck is infinite
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Action {
     Hit,
@@ -16,4 +12,15 @@ pub enum Action {
     Split,
     Surrender,
     Insurance,
+}
+
+impl Action {
+    pub const ALL: [Action; 6] = [
+        Action::Hit,
+        Action::Stand,
+        Action::DoubleDown,
+        Action::Split,
+        Action::Surrender,
+        Action::Insurance,
+    ];
 }

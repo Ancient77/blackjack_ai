@@ -34,8 +34,8 @@ impl HandResult {
 
 pub struct Game {
     card_source: Box<dyn CardSource>,
-    pub dealer_hand: Hand,
-    pub player_hands: Vec<PlayerHand>,
+    dealer_hand: Hand,
+    player_hands: Vec<PlayerHand>,
     insurance: bool,
     config: GameConfig,
 }
@@ -126,6 +126,7 @@ impl Game {
                 current_hand: &self.player_hands[i],
                 dealer_hand: &self.dealer_hand,
                 legal_moves,
+                insurance_taken: self.insurance
             };
 
             let action = player.ask_user(&view);
@@ -149,7 +150,7 @@ impl Game {
                         hand: Hand {
                             cards: vec![moved_card, self.card_source.draw()],
                         },
-                        doubled: player_hand.doubled,
+                        doubled: false,
                         from_split: true,
                         surrendered: false,
                     });

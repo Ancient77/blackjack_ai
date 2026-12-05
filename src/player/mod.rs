@@ -13,6 +13,7 @@ pub struct PlayerView<'a> {
     pub current_hand: &'a PlayerHand,
     pub dealer_hand: &'a Hand,
     pub legal_moves: Vec<Action>,
+    pub insurance_taken: bool,
 }
 
 pub trait Player {

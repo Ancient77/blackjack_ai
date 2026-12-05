@@ -21,9 +21,20 @@ pub enum Card {
 }
 
 impl Card {
-pub const ALL: [Card; 13] = [
-        Card::Two, Card::Three, Card::Four, Card::Five, Card::Six, Card::Seven,
-        Card::Eight, Card::Nine, Card::Ten, Card::Jack, Card::Queen, Card::King, Card::Ace,
+    pub const ALL: [Card; 13] = [
+        Card::Two,
+        Card::Three,
+        Card::Four,
+        Card::Five,
+        Card::Six,
+        Card::Seven,
+        Card::Eight,
+        Card::Nine,
+        Card::Ten,
+        Card::Jack,
+        Card::Queen,
+        Card::King,
+        Card::Ace,
     ];
 
     pub fn card_to_score_ace_as_var(&self, ace_as: i32) -> i32 {
