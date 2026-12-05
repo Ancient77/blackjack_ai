@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-burn = { version = "0.20.1", features = ["wgpu"] }
+burn = { version = "~0.22", features = ["wgpu"] }
 rand = "0.10.0"
 
 [dev-dependencies]
