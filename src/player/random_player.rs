@@ -5,9 +5,9 @@ use crate::{
 use rand::seq::IteratorRandom;
 
 #[derive(Default)]
-pub struct RandomUser {}
+pub struct RandomPlayer {}
 
-impl Player for RandomUser {
+impl Player for RandomPlayer {
     fn ask_user(&mut self, view: &PlayerView) -> Action {
         *view.legal_moves.iter().choose(&mut rand::rng()).unwrap()
     }

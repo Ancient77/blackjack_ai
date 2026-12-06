@@ -3,9 +3,9 @@ use crate::{
     player::{Player, PlayerView},
 };
 use std::io;
-pub struct CommandLineUser;
+pub struct CommandLinePlayer;
 
-impl Player for CommandLineUser {
+impl Player for CommandLinePlayer {
     fn ask_user(&mut self, view: &PlayerView) -> Action {
         println!("Dealer Hand: {:?}", view.dealer_hand);
         println!("Your Hand: {:?}", view.current_hand);

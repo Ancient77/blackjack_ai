@@ -1,8 +1,8 @@
-pub mod ai;
-pub mod command_line_user;
-pub mod random_user;
+pub mod ai_player;
+pub mod command_line_player;
+pub mod random_player;
 #[cfg(test)]
-pub mod test_user;
+pub mod test_player;
 
 use crate::blackjack::{
     Action,

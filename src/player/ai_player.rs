@@ -4,11 +4,11 @@ use crate::{
     rl::{encoding::encode_state, model::Model},
 };
 
-pub struct Ai {
+pub struct AiPlayer {
     pub model: Model,
 }
 
-impl Player for Ai {
+impl Player for AiPlayer {
     fn ask_user(&mut self, view: &PlayerView<'_>) -> Action {
         self.model.pick_move(&encode_state(view), &view.legal_moves)
     }

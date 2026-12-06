@@ -271,7 +271,7 @@ impl Game {
 mod tests {
     use crate::{
         blackjack::{card_source::FixedDeck, game_config::Soft17Rule},
-        player::test_user::TestUser,
+        player::test_player::TestPlayer,
     };
 
     use super::*;
@@ -744,7 +744,7 @@ mod tests {
     #[test]
     fn player_should_bust_over_21() {
         let deck = FixedDeck::new(vec![Card::Four, Card::Five, Card::Six, Card::Seven, Card::Eight]);
-        let mut test_user = TestUser::new(vec![Action::Hit; 4]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit; 4]);
         let mut game = Game::with_deck(deck, Hand { cards: vec![] }, single_hand(vec![Card::Two, Card::Three]));
         game.player_loop(&mut test_user);
         assert!(test_user.is_done());
@@ -767,7 +767,7 @@ mod tests {
             Card::Ten,
             Card::Ten,
         ]);
-        let mut test_user = TestUser::new(vec![Action::Hit; 4]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit; 4]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Six] },
@@ -790,7 +790,7 @@ mod tests {
     #[test]
     fn player_can_not_hit_at_21() {
         let deck = FixedDeck::new(vec![Card::Four, Card::Five, Card::Seven, Card::Eight, Card::Ace]);
-        let mut test_user = TestUser::new(vec![Action::Hit; 3]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit; 3]);
         let mut game = Game::with_deck(deck, Hand { cards: vec![] }, single_hand(vec![Card::Two, Card::Three]));
         game.player_loop(&mut test_user);
         assert!(test_user.is_done());
@@ -804,7 +804,7 @@ mod tests {
     #[test]
     fn player_should_be_able_to_stand() {
         let deck = FixedDeck::new(vec![Card::Queen]);
-        let mut test_user = TestUser::new(vec![Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -824,7 +824,7 @@ mod tests {
     #[test]
     fn player_should_win_by_higher_score() {
         let deck = FixedDeck::new(vec![Card::Ace, Card::Seven, Card::Six]);
-        let mut test_user = TestUser::new(vec![Action::Hit]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -844,7 +844,7 @@ mod tests {
     #[test]
     fn player_should_lose_by_lower_score() {
         let deck = FixedDeck::new(vec![Card::Five, Card::Seven, Card::Six]);
-        let mut test_user = TestUser::new(vec![Action::Hit, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -867,7 +867,7 @@ mod tests {
     #[test]
     fn player_should_win_by_dealer_bust() {
         let deck = FixedDeck::new(vec![Card::Five, Card::Seven, Card::Four, Card::Six]);
-        let mut test_user = TestUser::new(vec![Action::Hit, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -893,7 +893,7 @@ mod tests {
     #[test]
     fn player_should_be_able_double_down_and_win() {
         let deck = FixedDeck::new(vec![Card::Ace, Card::Five, Card::Seven]);
-        let mut test_user = TestUser::new(vec![Action::DoubleDown]);
+        let mut test_user = TestPlayer::new(vec![Action::DoubleDown]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -913,7 +913,7 @@ mod tests {
     #[test]
     fn player_should_be_able_double_down_and_lose() {
         let deck = FixedDeck::new(vec![Card::Ten, Card::Five, Card::Ace]);
-        let mut test_user = TestUser::new(vec![Action::DoubleDown]);
+        let mut test_user = TestPlayer::new(vec![Action::DoubleDown]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -933,7 +933,7 @@ mod tests {
     #[test]
     fn player_should_be_able_double_down_and_bust() {
         let deck = FixedDeck::new(vec![Card::Ten, Card::Five, Card::Eight]);
-        let mut test_user = TestUser::new(vec![Action::DoubleDown]);
+        let mut test_user = TestPlayer::new(vec![Action::DoubleDown]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -954,7 +954,7 @@ mod tests {
     #[test]
     fn player_should_be_able_double_down_and_tie() {
         let deck = FixedDeck::new(vec![Card::Ace, Card::Five, Card::Ace]);
-        let mut test_user = TestUser::new(vec![Action::DoubleDown]);
+        let mut test_user = TestPlayer::new(vec![Action::DoubleDown]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -974,7 +974,7 @@ mod tests {
     #[test]
     fn player_buys_insurance_dealer_no_blackjack_hits_and_busts() {
         let deck = FixedDeck::new(vec![Card::Ten, Card::Nine]);
-        let mut test_user = TestUser::new(vec![Action::Insurance, Action::Hit]);
+        let mut test_user = TestPlayer::new(vec![Action::Insurance, Action::Hit]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -992,7 +992,7 @@ mod tests {
     #[test]
     fn player_buys_insurance_dealer_no_blackjack_player_doubles_down_and_wins() {
         let deck = FixedDeck::new(vec![Card::Ten, Card::Six]);
-        let mut test_user = TestUser::new(vec![Action::Insurance, Action::DoubleDown]);
+        let mut test_user = TestPlayer::new(vec![Action::Insurance, Action::DoubleDown]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1009,7 +1009,7 @@ mod tests {
     #[test]
     fn player_declines_insurance_dealer_no_blackjack_player_hits_and_done() {
         let deck = FixedDeck::new(vec![Card::Five, Card::Six, Card::Three]);
-        let mut test_user = TestUser::new(vec![Action::Hit]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1026,7 +1026,7 @@ mod tests {
     #[test]
     fn player_buys_insurance_dealer_has_blackjack_player_can_still_hit() {
         let deck = FixedDeck::new(vec![Card::Nine, Card::Ten]);
-        let mut test_user = TestUser::new(vec![Action::Insurance, Action::Hit]);
+        let mut test_user = TestPlayer::new(vec![Action::Insurance, Action::Hit]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1044,7 +1044,7 @@ mod tests {
     #[test]
     fn player_wins_three_to_two_on_blackjack() {
         let deck = FixedDeck::new(vec![Card::Ten]);
-        let mut test_user = TestUser::new(vec![]);
+        let mut test_user = TestPlayer::new(vec![]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -1064,7 +1064,7 @@ mod tests {
     #[test]
     fn player_wins_tree_to_two_on_blackjack_when_dealer_has_21() {
         let deck = FixedDeck::new(vec![Card::Six, Card::Five]);
-        let mut test_user = TestUser::new(vec![]);
+        let mut test_user = TestPlayer::new(vec![]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1082,7 +1082,7 @@ mod tests {
     #[test]
     fn player_loses_one_21_when_dealer_blackjack() {
         let deck = FixedDeck::new(vec![Card::Five, Card::Jack]);
-        let mut test_user = TestUser::new(vec![Action::Hit]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1100,7 +1100,7 @@ mod tests {
     #[test]
     fn player_ties_on_both_blackjack() {
         let deck = FixedDeck::new(vec![Card::Jack]);
-        let mut test_user = TestUser::new(vec![Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1118,7 +1118,7 @@ mod tests {
     #[test]
     fn player_ties_on_both_21() {
         let deck = FixedDeck::new(vec![Card::Five, Card::Three, Card::Eight]);
-        let mut test_user = TestUser::new(vec![Action::Hit]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1136,7 +1136,7 @@ mod tests {
     #[test]
     fn player_is_not_asked_after_double_down() {
         let deck = FixedDeck::new(vec![Card::Five, Card::Ten]);
-        let mut test_user = TestUser::new(vec![Action::DoubleDown]);
+        let mut test_user = TestPlayer::new(vec![Action::DoubleDown]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1159,7 +1159,7 @@ mod tests {
     #[test]
     fn player_should_win_with_downgraded_ace() {
         let deck = FixedDeck::new(vec![Card::Nine, Card::Three, Card::Five]);
-        let mut test_user = TestUser::new(vec![Action::Hit, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1177,7 +1177,7 @@ mod tests {
     #[test]
     fn player_should_lose_with_downgraded_ace() {
         let deck = FixedDeck::new(vec![Card::Two, Card::Three, Card::Five]);
-        let mut test_user = TestUser::new(vec![Action::Hit, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1195,7 +1195,7 @@ mod tests {
     #[test]
     fn player_should_win_with_double_ace() {
         let deck = FixedDeck::new(vec![Card::Ace, Card::Three, Card::Five]);
-        let mut test_user = TestUser::new(vec![Action::Hit, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Hit, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1213,7 +1213,7 @@ mod tests {
     #[test]
     fn player_should_be_able_to_surrender() {
         let deck = FixedDeck::new(vec![]);
-        let mut test_user = TestUser::new(vec![Action::Surrender]);
+        let mut test_user = TestPlayer::new(vec![Action::Surrender]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1231,7 +1231,7 @@ mod tests {
     #[test]
     fn player_should_be_able_to_surrender_even_when_dealer_would_bust() {
         let deck = FixedDeck::new(vec![Card::Six, Card::Jack]);
-        let mut test_user = TestUser::new(vec![Action::Surrender]);
+        let mut test_user = TestPlayer::new(vec![Action::Surrender]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1249,7 +1249,7 @@ mod tests {
     #[test]
     fn player_should_not_be_able_to_do_anything_on_blackjack_if_dealer_no_ace() {
         let deck = FixedDeck::new(vec![Card::Eight]);
-        let mut test_user = TestUser::new(vec![]);
+        let mut test_user = TestPlayer::new(vec![]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },
@@ -1267,7 +1267,7 @@ mod tests {
     #[test]
     fn game_should_continue_after_insurance_buy_and_player_does_not_have_blackjack() {
         let deck = FixedDeck::new(vec![Card::Ten]);
-        let mut test_user = TestUser::new(vec![Action::Insurance, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Insurance, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1285,7 +1285,7 @@ mod tests {
     #[test]
     fn player_can_surrender_after_buying_insurance() {
         let deck = FixedDeck::new(vec![Card::Two]);
-        let mut test_user = TestUser::new(vec![Action::Insurance, Action::Surrender]);
+        let mut test_user = TestPlayer::new(vec![Action::Insurance, Action::Surrender]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1303,7 +1303,7 @@ mod tests {
     #[test]
     fn game_should_end_after_insurance_pays_and_player_has_blackjack() {
         let deck = FixedDeck::new(vec![Card::Ten]);
-        let mut test_user = TestUser::new(vec![Action::Insurance]);
+        let mut test_user = TestPlayer::new(vec![Action::Insurance]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1321,7 +1321,7 @@ mod tests {
     #[test]
     fn game_should_end_after_insurance_loses_and_player_has_blackjack() {
         let deck = FixedDeck::new(vec![Card::Eight]);
-        let mut test_user = TestUser::new(vec![Action::Insurance]);
+        let mut test_user = TestPlayer::new(vec![Action::Insurance]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ace] },
@@ -1340,7 +1340,7 @@ mod tests {
     fn game_should_double_rewards_on_split() {
         // Split draws: hand 0 gets Nine, hand 1 gets Eight. Dealer then draws Nine.
         let deck = FixedDeck::new(vec![Card::Nine, Card::Eight, Card::Nine]);
-        let mut test_user = TestUser::new(vec![Action::Split, Action::Stand, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Split, Action::Stand, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -1365,7 +1365,7 @@ mod tests {
         // Split draws: hand 0 gets Six, hand 1 gets Nine.
         // Hand 0 hits Ten and busts, hand 1 stands. Dealer then draws Ten.
         let deck = FixedDeck::new(vec![Card::Six, Card::Nine, Card::Ten, Card::Ten]);
-        let mut test_user = TestUser::new(vec![Action::Split, Action::Hit, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Split, Action::Hit, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -1390,7 +1390,7 @@ mod tests {
     fn game_should_not_pay_3_to_2_after_split_blackjack() {
         // Split draws: hand 0 gets Ace (21, not a natural), hand 1 gets Seven. Dealer then draws Eight.
         let deck = FixedDeck::new(vec![Card::Ace, Card::Seven, Card::Eight]);
-        let mut test_user = TestUser::new(vec![Action::Split, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Split, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand {
@@ -1415,7 +1415,7 @@ mod tests {
         // Split draws: hand 0 gets Ace (21, not a natural), hand 1 gets Nine.
         // Dealer then draws Ace, making a natural blackjack.
         let deck = FixedDeck::new(vec![Card::Ace, Card::Nine, Card::Ace]);
-        let mut test_user = TestUser::new(vec![Action::Split, Action::Stand]);
+        let mut test_user = TestPlayer::new(vec![Action::Split, Action::Stand]);
         let mut game = Game::with_deck(
             deck,
             Hand { cards: vec![Card::Ten] },

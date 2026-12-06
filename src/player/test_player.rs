@@ -4,14 +4,14 @@ use crate::{
 };
 
 #[derive(Default)]
-pub struct TestUser {
+pub struct TestPlayer {
     actions_to_do: Vec<Action>,
 }
 
-impl TestUser {
+impl TestPlayer {
     pub fn new(mut actions_to_do: Vec<Action>) -> Self {
         actions_to_do.reverse();
-        TestUser { actions_to_do }
+        TestPlayer { actions_to_do }
     }
 
     pub fn is_done(&self) -> bool {
@@ -19,7 +19,7 @@ impl TestUser {
     }
 }
 
-impl Player for TestUser {
+impl Player for TestPlayer {
     fn ask_user(&mut self, view: &PlayerView) -> Action {
         let result = self.actions_to_do.pop().expect("TestUser: No actions left");
 
