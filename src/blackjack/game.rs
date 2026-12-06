@@ -126,7 +126,7 @@ impl Game {
                 current_hand: &self.player_hands[i],
                 dealer_hand: &self.dealer_hand,
                 legal_moves,
-                insurance_taken: self.insurance
+                insurance_taken: self.insurance,
             };
 
             let action = player.ask_user(&view);
