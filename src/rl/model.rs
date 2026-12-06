@@ -5,10 +5,7 @@ use burn::{
     tensor::{Device, TensorData},
 };
 
-use crate::{
-    blackjack::Action,
-    rl::encoding::VIEW_INPUT_SIZE,
-};
+use crate::{blackjack::Action, rl::encoding::VIEW_INPUT_SIZE};
 
 #[derive(Module, Debug)]
 pub struct Model {
