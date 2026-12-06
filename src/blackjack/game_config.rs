@@ -1,3 +1,5 @@
+#![expect(dead_code)]
+
 #[derive(Copy, Clone)]
 pub struct GameConfig {
     pub action_on_17: Soft17Rule,
