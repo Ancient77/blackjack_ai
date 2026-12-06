@@ -36,7 +36,7 @@ impl<P: Player> Evaluator<P> {
             + &(self.game_results.iter().sum::<f32>() / self.game_results.len() as f32).to_string()
             + "\n"
             + "Standard deviation: "
-            + &self.calc_standard_deviation().to_string()
+            //+ &self.calc_standard_deviation().to_string()
     }
 
     fn calc_standard_deviation(&self) -> i32 {

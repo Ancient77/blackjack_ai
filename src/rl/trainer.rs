@@ -21,7 +21,7 @@ pub struct SampleBatch {
 }
 
 pub struct Trainer {
-    model: Model,
+    pub model: Model,
     device: Device,
     history: VecDeque<(Vec<f32>, Action, f32)>,
     current_epsilon: f32,
@@ -52,7 +52,7 @@ impl Trainer {
         }
     }
 
-    pub fn train(&mut self, stop_condition: fn(i32) -> bool, epsilon_function: fn(i32) -> f32) {
+    pub fn train(&mut self, iterations: i32, epsilon_function: fn(i32) -> f32, progress_function: fn(i32)) {
         //warm up history
         while self.history.len() < 1000 {
             let game_result = self.play_one_game();
@@ -60,7 +60,7 @@ impl Trainer {
         }
 
         let mut i = 0;
-        while stop_condition(i) {
+        while i < iterations {
             let game_result = self.play_one_game();
             self.grade_and_store(game_result);
             self.train_step();
@@ -68,6 +68,10 @@ impl Trainer {
             //update epsilon
             if i % 1000 == 0 {
                 self.current_epsilon = epsilon_function(i);
+            }
+
+            if i % (iterations / 100) == 0 {
+                progress_function(i * 100 / iterations)
             }
 
             i += 1;
